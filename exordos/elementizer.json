@@ -3,7 +3,7 @@
   "element_name": "bookstack",
   "element_version": "26.9.3",
   "plan": {
-    "element_description": "Self-hosted documentation and knowledge-base platform organising content as shelves, books, chapters and pages with editors, per",
+    "element_description": "Self-hosted documentation and knowledge-base platform organising content as shelves, books, chapters and pages with editors, search, roles and permissions.",
     "source_path": ".",
     "variables": {
       "domain": {
