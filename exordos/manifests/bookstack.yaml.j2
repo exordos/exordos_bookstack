@@ -1,0 +1,282 @@
+name: bookstack
+tags:
+- user
+description: Self-hosted documentation and knowledge-base platform organising content as shelves, books, chapters and pages with editors, per
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    bookstack_node:
+      name: bookstack
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $bookstack.imports.$var_default_cores:value
+      ram: $bookstack.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 10
+          image: "{{ images.bookstack }}"
+          label: root
+        - size: $core.vs.variables.$bookstack_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    bookstack_realm_ingress_ipv4:
+      name: bookstack_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    bookstack_realm_public_scheme:
+      name: bookstack_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    bookstack_realm_public_record:
+      name: bookstack_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    bookstack_data_disk_size:
+      name: bookstack_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    bookstack_realm_ingress_ipv4:
+      name: bookstack_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$bookstack_realm_ingress_ipv4:uuid
+      value: $bookstack.imports.$var_realm_ingress_ipv4:value
+    bookstack_realm_public_scheme:
+      name: bookstack_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$bookstack_realm_public_scheme:uuid
+      value: https
+    bookstack_realm_public_record:
+      name: bookstack_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$bookstack_realm_public_record:uuid
+      value: bookstack
+    bookstack_data_disk_size:
+      name: bookstack data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 10
+      variable: $core.vs.variables.$bookstack_data_disk_size:uuid
+  $core.config.configs:
+    bookstack_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/bookstack/bookstack.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$bookstack_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_bookstack-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain the instance is reached on; empty means only the realm address.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # Application environment.
+          APP_ENV=production
+          # Public base URL of the instance; all internal URLs are generated from it.
+          APP_URL='{$core.vs.variables.$bookstack_realm_public_scheme:value}://{$core.dns.domains.records.$bookstack_dns:full_name}'
+          # Default interface language.
+          APP_LANG=en
+          # Debug error pages; keep off in production.
+          APP_DEBUG=false
+          # Addresses whose X-Forwarded-* headers are trusted: the realm load balancer.
+          APP_PROXIES='{$core.vs.variables.$bookstack_realm_ingress_ipv4:value}'
+          # Timezone used for date storage.
+          APP_TIMEZONE=UTC
+          # Display name of the initial admin account.
+          INITIAL_ADMIN_NAME=Admin
+          # Email of the initial admin account (replaces the seeded admin@admin.com).
+          INITIAL_ADMIN_EMAIL=admin@example.com
+          # Maximum upload size in MB (bootstrap.sh applies it to nginx and PHP).
+          FILE_UPLOAD_SIZE_LIMIT=50
+          # Everything stays on the local filesystem: no Redis, no Memcached, no queue worker.
+          CACHE_DRIVER=file
+          SESSION_DRIVER=file
+          QUEUE_CONNECTION=sync
+          # Storage: local filesystem (no S3).
+          STORAGE_TYPE=local
+          # Switched off (the plan's dependencies): Redis (cache/session/queue).
+          # REDIS_SERVERS: left unset - off without it.
+          # Switched off (the plan's dependencies): Memcached (cache).
+          # MEMCACHED_SERVERS: left unset - off without it.
+          # Switched off (the plan's dependencies): SMTP mail server.
+          MAIL_DRIVER=log
+          # Switched off (the plan's dependencies): LDAP directory.
+          # LDAP_SERVER: left unset - off without it.
+          # Switched off (the plan's dependencies): SAML2 / OIDC / social OAuth providers.
+          # AUTH_METHOD: left unset - off without it (standard).
+          # Switched off (the plan's dependencies): External services: diagrams.net editor and Gravatar avatars.
+          DRAWIO=false
+          DISABLE_EXTERNAL_SERVICES=true
+          DB_CONNECTION=mysql
+          DB_HOST='127.0.0.1'
+          DB_PORT='3306'
+          DB_DATABASE='app'
+          DB_PASSWORD='{$core.secret.passwords.$bookstack_mysql_password:value}'
+          DB_USERNAME='app'
+          # APP_KEY is not here: bootstrap.sh generates it with
+          # `php artisan key:generate` on first boot and keeps it on the
+          # data disk at /var/lib/bookstack/app.key (stable across
+          # updates); run.sh exports it for every process.
+          INITIAL_ADMIN_PASSWORD='{$core.secret.passwords.$bookstack_secret_initial_admin_password:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$bookstack_realm_public_scheme:value}://{$core.dns.domains.records.$bookstack_dns:full_name}'
+          "
+    bookstack_mysql_sql:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/mysql/elementizer.sql
+      target:
+        kind: node
+        node: $core.compute.nodes.$bookstack_node:uuid
+      owner: root
+      group: root
+      mode: '0600'
+      on_change:
+        kind: shell
+        command: if systemctl is-active --quiet mariadb; then mariadb < /etc/mysql/elementizer.sql; fi
+      body:
+        kind: text
+        content: |
+          f"
+          CREATE DATABASE IF NOT EXISTS app;
+          CREATE USER IF NOT EXISTS 'app'@'localhost' IDENTIFIED BY '{$core.secret.passwords.$bookstack_mysql_password:value}';
+          CREATE USER IF NOT EXISTS 'app'@'127.0.0.1' IDENTIFIED BY '{$core.secret.passwords.$bookstack_mysql_password:value}';
+          ALTER USER 'app'@'localhost' IDENTIFIED BY '{$core.secret.passwords.$bookstack_mysql_password:value}';
+          ALTER USER 'app'@'127.0.0.1' IDENTIFIED BY '{$core.secret.passwords.$bookstack_mysql_password:value}';
+          GRANT ALL PRIVILEGES ON app.* TO 'app'@'localhost', 'app'@'127.0.0.1';
+          "
+  $core.em.services:
+    bookstack_php_fpm:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: bookstack-php-fpm
+      path: /usr/local/libexec/elementizer/bookstack/run.sh . php-fpm -F -y /etc/exordos-php/php-fpm.conf
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$bookstack_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+    bookstack_nginx:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: bookstack-nginx
+      path: /usr/local/libexec/elementizer/bookstack/run.sh . nginx -c /etc/exordos-php/nginx.conf
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$bookstack_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $bookstack.imports.$core_lb.backend_pools:
+    bookstack_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $bookstack.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$bookstack_node:default_network:ipv4
+        port: 8080
+        weight: 1
+  $core.dns.domains.records:
+    bookstack_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$bookstack_realm_public_record:value
+        address: $core.vs.variables.$bookstack_realm_ingress_ipv4:value
+  $bookstack.imports.$core_lb.vhosts:
+    bookstack_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $bookstack.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$bookstack_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$bookstack_http.routes:
+    bookstack_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$bookstack_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$bookstack_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    bookstack_mysql_password:
+      name: bookstack_mysql_password
+      description: bookstack mariadb password
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    bookstack_secret_initial_admin_password:
+      name: bookstack_secret_initial_admin_password
+      description: bookstack INITIAL_ADMIN_PASSWORD
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_bookstack_realm_ingress_ipv4:
+    link: $core.vs.variables.$bookstack_realm_ingress_ipv4
+  var_bookstack_realm_public_scheme:
+    link: $core.vs.variables.$bookstack_realm_public_scheme
+  var_bookstack_realm_public_record:
+    link: $core.vs.variables.$bookstack_realm_public_record
+  elementizer_publication_pool_bookstack_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$bookstack_ui_pool

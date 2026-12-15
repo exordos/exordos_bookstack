@@ -1,0 +1,491 @@
+{
+  "format": 1,
+  "element_name": "bookstack",
+  "element_version": "26.9.3",
+  "plan": {
+    "element_description": "Self-hosted documentation and knowledge-base platform organising content as shelves, books, chapters and pages with editors, per",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain the instance is reached on; empty means only the realm address."
+      },
+      "APP_ENV": {
+        "secret": false,
+        "default": "production",
+        "description": "Application environment."
+      },
+      "APP_KEY": {
+        "secret": true,
+        "default": null,
+        "description": "Laravel encryption key, format base64:<32 random bytes base64-encoded>; generated per deployment, must stay stable across updates."
+      },
+      "APP_URL": {
+        "secret": false,
+        "default": null,
+        "description": "Public base URL of the instance; set it to EXORDOS_PUBLIC_URL - all internal URLs are generated from it."
+      },
+      "APP_LANG": {
+        "secret": false,
+        "default": "en",
+        "description": "Default interface language."
+      },
+      "APP_DEBUG": {
+        "secret": false,
+        "default": false,
+        "description": "Debug error pages; keep off in production."
+      },
+      "APP_PROXIES": {
+        "secret": false,
+        "default": null,
+        "description": "Addresses whose X-Forwarded-* headers are trusted; set to the realm load balancer address (or * ) when behind a proxy."
+      },
+      "APP_TIMEZONE": {
+        "secret": false,
+        "default": "UTC",
+        "description": "Timezone used for date storage."
+      },
+      "INITIAL_ADMIN_NAME": {
+        "secret": false,
+        "default": "Admin",
+        "description": "Display name of the initial admin account."
+      },
+      "INITIAL_ADMIN_EMAIL": {
+        "secret": false,
+        "default": "admin@example.com",
+        "description": "Email of the initial admin account (replaces the seeded admin@admin.com)."
+      },
+      "FILE_UPLOAD_SIZE_LIMIT": {
+        "secret": false,
+        "default": 50,
+        "description": "Maximum upload size in MB (nginx client_max_body_size must allow it)."
+      },
+      "INITIAL_ADMIN_PASSWORD": {
+        "secret": true,
+        "default": null,
+        "description": "Password for the initial admin account, applied on first boot over the well-known default."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {
+          "DB_HOST": "host",
+          "DB_PORT": "port",
+          "DB_DATABASE": "database",
+          "DB_PASSWORD": "password",
+          "DB_USERNAME": "user"
+        },
+        "need": "MySQL/MariaDB database",
+        "note": "BookStack supports only MySQL/MariaDB (Laravel mysql driver via pdo_mysql); the catalog has no MySQL element, so the node's MariaDB 11.8 stands in. Single instance is fine for BookStack.",
+        "class": "database",
+        "disable": [],
+        "element": "",
+        "fallback": "mariadb",
+        "provides": "mysql",
+        "required": true,
+        "satisfied_by": "fallback"
+      },
+      {
+        "env": {},
+        "need": "Redis (cache/session/queue)",
+        "note": "Optional; defaults CACHE_DRIVER=file, SESSION_DRIVER=file, QUEUE_CONNECTION=sync keep everything on the local filesystem with no extra process.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "REDIS_SERVERS",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Memcached (cache)",
+        "note": "Optional cache backend; unused with the file cache driver.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "MEMCACHED_SERVERS",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "S3-compatible object storage",
+        "note": "Optional for image/attachment storage; local filesystem is the default and is used here.",
+        "class": "storage",
+        "disable": [
+          {
+            "name": "STORAGE_TYPE",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "SMTP mail server",
+        "note": "Mail defaults to smtp toward smtp.mailgun.org, so it must be explicitly switched to the log transport; the app works without email.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "MAIL_DRIVER",
+            "when": "run",
+            "value": "log"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "LDAP directory",
+        "note": "Optional auth backend; AUTH_METHOD stays standard.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "LDAP_SERVER",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "SAML2 / OIDC / social OAuth providers",
+        "note": "Optional external auth; off while AUTH_METHOD=standard and no provider keys are set.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "AUTH_METHOD",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "External services: diagrams.net editor and Gravatar avatars",
+        "note": "Draw.io is enabled by default and avatars default to an external service; both are switched off for a self-contained run (PDF export keeps the bundled DomPDF).",
+        "class": "other",
+        "disable": [
+          {
+            "name": "DRAWIO",
+            "when": "run",
+            "value": "false"
+          },
+          {
+            "name": "DISABLE_EXTERNAL_SERVICES",
+            "when": "run",
+            "value": "true"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "php-fpm",
+        "root": true,
+        "ports": [],
+        "command": "php-fpm -F -y /etc/exordos-php/php-fpm.conf",
+        "ui_port": null,
+        "workdir": ".",
+        "root_reason": "The php-fpm master must start as root to run its pool workers as www-data."
+      },
+      {
+        "name": "nginx",
+        "root": true,
+        "ports": [
+          8080
+        ],
+        "command": "nginx -c /etc/exordos-php/nginx.conf",
+        "ui_port": 8080,
+        "workdir": ".",
+        "root_reason": "nginx.conf declares user www-data; the master starts as root and drops to it."
+      }
+    ],
+    "setup": {
+      "guides": [
+        "php",
+        "laravel"
+      ],
+      "runtime": "php8.2",
+      "state_dirs": [
+        {
+          "path": "/opt/bookstack/storage",
+          "what": "Attachments (storage/uploads), cache, file sessions, logs",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/bookstack/bootstrap/cache",
+          "what": "Compiled services and config cache written by artisan",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/bookstack/public/uploads",
+          "what": "Uploaded images served directly by the web server",
+          "owner": "www-data:www-data"
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [],
+      "data_disk_size": 10,
+      "system_packages": [
+        "php-gd",
+        "php-mysql"
+      ],
+      "install_commands": [
+        "composer install --no-dev --optimize-autoloader",
+        "rm -rf \"$COMPOSER_HOME\""
+      ],
+      "migrate_commands": [
+        "runuser -u www-data -- php artisan migrate --force",
+        "runuser -u www-data -- php artisan bookstack:create-admin --initial --email=$INITIAL_ADMIN_EMAIL --name=$INITIAL_ADMIN_NAME --password=$INITIAL_ADMIN_PASSWORD || [ $? -eq 2 ]"
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".env.example": "5a602970513267c2a60eaaf9dd6a59f7cf8bb69394d936f220794bb7a764fdd1",
+      ".env.example.complete": "f15725b8e4aed099e8df7a332db17687f98960ecce0f4833801ef07319645848",
+      "composer.json": "7a976b9c2de7cb910fdfd28484242a2e5be8a89fd26ac15073f1f11192fef21a",
+      "composer.lock": "5d782e7a917960b3cd7552a5e8ed7296409792770e23e0590b8fc4053903d287",
+      "dev/docker/Dockerfile": "79b582b5df0c19516e4966fc1d891f0593a7075c975f55ac22c0bd7d6486bea9",
+      "dev/docker/db-testing/Dockerfile": "e80172f768452e65e6e0dcb71198d1aeb2473a486c6f29610b7be11c05c4c66d",
+      "docker-compose.yml": "c02fa0a004ca0fb3bbec1ce4cff3bc434f2cfd3bbb56d4cd368ae98d3a9c9b22",
+      "package-lock.json": "f4c1a15810651b80ae2b7f6ea9aee749b4063d441c7aae1264b25a3f182d52f8",
+      "package.json": "0f2cbe0b9b2c0eb99b1159ddb2dd1754f00400b327e178ec8cf8833eb5d8a285"
+    },
+    "settings": [
+      "ALLOWED_IFRAME_HOSTS",
+      "ALLOWED_IFRAME_SOURCES",
+      "ALLOWED_IMAGE_SOURCES",
+      "ALLOWED_SSR_HOSTS",
+      "ALLOWED_STYLE_SOURCES",
+      "ALLOW_CONTENT_SCRIPTS",
+      "ALLOW_ROBOTS",
+      "ALLOW_UNTRUSTED_SERVER_FETCHING",
+      "API_DEFAULT_ITEM_COUNT",
+      "API_MAX_ITEM_COUNT",
+      "API_REQUESTS_PER_MIN",
+      "APP_AUTO_LANG_PUBLIC",
+      "APP_CONTENT_FILTERING",
+      "APP_DEBUG",
+      "APP_DEFAULT_DARK_MODE",
+      "APP_DISPLAY_TIMEZONE",
+      "APP_ENV",
+      "APP_KEY",
+      "APP_LANG",
+      "APP_PROXIES",
+      "APP_THEME",
+      "APP_TIMEZONE",
+      "APP_URL",
+      "APP_VIEWS_BOOKS",
+      "APP_VIEWS_BOOKSHELF",
+      "APP_VIEWS_BOOKSHELVES",
+      "AUTH_AUTO_INITIATE",
+      "AUTH_METHOD",
+      "AVATAR_URL",
+      "AZURE_APP_ID",
+      "AZURE_APP_SECRET",
+      "AZURE_AUTO_CONFIRM_EMAIL",
+      "AZURE_AUTO_REGISTER",
+      "AZURE_TENANT",
+      "BCRYPT_ROUNDS",
+      "CACHE_DRIVER",
+      "CACHE_PREFIX",
+      "CLOCKWORK_ENABLE",
+      "DATABASE_URL",
+      "DB_CONNECTION",
+      "DB_DATABASE",
+      "DB_HOST",
+      "DB_PASSWORD",
+      "DB_PORT",
+      "DB_SOCKET",
+      "DB_TABLE_PREFIX",
+      "DB_USERNAME",
+      "DEBUGBAR_ENABLED",
+      "DISABLE_EXTERNAL_SERVICES",
+      "DISCORD_APP_ID",
+      "DISCORD_APP_SECRET",
+      "DISCORD_AUTO_CONFIRM_EMAIL",
+      "DISCORD_AUTO_REGISTER",
+      "DRAWIO",
+      "EXPORT_PAGE_SIZE",
+      "EXPORT_PDF_COMMAND",
+      "EXPORT_PDF_COMMAND_TIMEOUT",
+      "FACEBOOK_APP_ID",
+      "FACEBOOK_APP_SECRET",
+      "FACEBOOK_AUTO_CONFIRM_EMAIL",
+      "FACEBOOK_AUTO_REGISTER",
+      "FILE_UPLOAD_SIZE_LIMIT",
+      "GITHUB_APP_ID",
+      "GITHUB_APP_SECRET",
+      "GITHUB_AUTO_CONFIRM_EMAIL",
+      "GITHUB_AUTO_REGISTER",
+      "GITLAB_APP_ID",
+      "GITLAB_APP_SECRET",
+      "GITLAB_AUTO_CONFIRM_EMAIL",
+      "GITLAB_AUTO_REGISTER",
+      "GITLAB_BASE_URI",
+      "GOOGLE_APP_ID",
+      "GOOGLE_APP_SECRET",
+      "GOOGLE_AUTO_CONFIRM_EMAIL",
+      "GOOGLE_AUTO_REGISTER",
+      "GOOGLE_SELECT_ACCOUNT",
+      "IP_ADDRESS_PRECISION",
+      "LDAP_BASE_DN",
+      "LDAP_DISPLAY_NAME_ATTRIBUTE",
+      "LDAP_DN",
+      "LDAP_DUMP_USER_DETAILS",
+      "LDAP_DUMP_USER_GROUPS",
+      "LDAP_EMAIL_ATTRIBUTE",
+      "LDAP_FOLLOW_REFERRALS",
+      "LDAP_GROUP_ATTRIBUTE",
+      "LDAP_ID_ATTRIBUTE",
+      "LDAP_PASS",
+      "LDAP_REMOVE_FROM_GROUPS",
+      "LDAP_SERVER",
+      "LDAP_START_TLS",
+      "LDAP_THUMBNAIL_ATTRIBUTE",
+      "LDAP_TLS_CA_CERT",
+      "LDAP_TLS_INSECURE",
+      "LDAP_USER_FILTER",
+      "LDAP_USER_TO_GROUPS",
+      "LDAP_VERSION",
+      "LOG_CHANNEL",
+      "LOG_FAILED_LOGIN_CHANNEL",
+      "LOG_FAILED_LOGIN_MESSAGE",
+      "MAIL_DRIVER",
+      "MAIL_ENCRYPTION",
+      "MAIL_FROM",
+      "MAIL_FROM_NAME",
+      "MAIL_HOST",
+      "MAIL_LOG_CHANNEL",
+      "MAIL_PASSWORD",
+      "MAIL_PORT",
+      "MAIL_SENDMAIL_COMMAND",
+      "MAIL_USERNAME",
+      "MAIL_VERIFY_SSL",
+      "MEMCACHED_SERVERS",
+      "MYSQL_ATTR_SSL_CA",
+      "MYSQL_PASSWORD",
+      "MYSQL_USER",
+      "OIDC_ADDITIONAL_SCOPES",
+      "OIDC_AUTH_ENDPOINT",
+      "OIDC_CLIENT_ID",
+      "OIDC_CLIENT_SECRET",
+      "OIDC_DISPLAY_NAME_CLAIMS",
+      "OIDC_DUMP_USER_DETAILS",
+      "OIDC_END_SESSION_ENDPOINT",
+      "OIDC_EXTERNAL_ID_CLAIM",
+      "OIDC_FETCH_AVATAR",
+      "OIDC_GROUPS_CLAIM",
+      "OIDC_ISSUER",
+      "OIDC_ISSUER_DISCOVER",
+      "OIDC_NAME",
+      "OIDC_PUBLIC_KEY",
+      "OIDC_REMOVE_FROM_GROUPS",
+      "OIDC_TOKEN_ENDPOINT",
+      "OIDC_USERINFO_ENDPOINT",
+      "OIDC_USER_TO_GROUPS",
+      "OKTA_APP_ID",
+      "OKTA_APP_SECRET",
+      "OKTA_AUTO_CONFIRM_EMAIL",
+      "OKTA_AUTO_REGISTER",
+      "OKTA_BASE_URL",
+      "QUERY_STRING",
+      "QUEUE_CONNECTION",
+      "RECYCLE_BIN_LIFETIME",
+      "REDIS_QUEUE",
+      "REDIS_SERVERS",
+      "REVISION_LIMIT",
+      "SAML2_AUTOLOAD_METADATA",
+      "SAML2_DISPLAY_NAME_ATTRIBUTES",
+      "SAML2_DUMP_USER_DETAILS",
+      "SAML2_EMAIL_ATTRIBUTE",
+      "SAML2_EXTERNAL_ID_ATTRIBUTE",
+      "SAML2_GROUP_ATTRIBUTE",
+      "SAML2_IDP_AUTHNCONTEXT",
+      "SAML2_IDP_ENTITYID",
+      "SAML2_IDP_SLO",
+      "SAML2_IDP_SSO",
+      "SAML2_IDP_x509",
+      "SAML2_NAME",
+      "SAML2_ONELOGIN_OVERRIDES",
+      "SAML2_REMOVE_FROM_GROUPS",
+      "SAML2_SP_x509",
+      "SAML2_SP_x509_KEY",
+      "SAML2_USER_TO_GROUPS",
+      "SESSION_COOKIE_NAME",
+      "SESSION_DOMAIN",
+      "SESSION_DRIVER",
+      "SESSION_LIFETIME",
+      "SESSION_SECURE_COOKIE",
+      "SLACK_APP_ID",
+      "SLACK_APP_SECRET",
+      "SLACK_AUTO_CONFIRM_EMAIL",
+      "SLACK_AUTO_REGISTER",
+      "STORAGE_ATTACHMENT_TYPE",
+      "STORAGE_IMAGE_TYPE",
+      "STORAGE_S3_BUCKET",
+      "STORAGE_S3_ENDPOINT",
+      "STORAGE_S3_KEY",
+      "STORAGE_S3_REGION",
+      "STORAGE_S3_SECRET",
+      "STORAGE_TYPE",
+      "STORAGE_URL",
+      "TEST_DATABASE_URL",
+      "TWITCH_APP_ID",
+      "TWITCH_APP_SECRET",
+      "TWITCH_AUTO_CONFIRM_EMAIL",
+      "TWITCH_AUTO_REGISTER",
+      "TWITTER_APP_ID",
+      "TWITTER_APP_SECRET",
+      "TWITTER_AUTO_CONFIRM_EMAIL",
+      "TWITTER_AUTO_REGISTER",
+      "WKHTMLTOPDF"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/BookStackApp/BookStack/archive/refs/tags/v26.09.3.tar.gz",
+    "ref": ""
+  }
+}
